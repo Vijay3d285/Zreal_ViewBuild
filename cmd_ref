@@ -1,0 +1,24 @@
+# exporting room viewer exe file
+d:\godot_view\engine\bin\godot.windows.editor.x86_64.mono.exe --headless --path d:\godot_view\RoomViewer --export-release "Windows Desktop" d:\godot_view\RoomViewer\export\RoomViewer.exe 2>&1 | Select-String "(completed|Error)" | Select-Object -Last 3 -ExpandProperty Line
+
+# running room viewer exe file
+d:\godot_view\RoomViewer\export\RoomViewer.exe -- D:\godot_view\RoomViewer\test.glb
+
+
+# 1. Navigate to your engine folder
+cd d:\godot_view\engine
+
+# 2. Build the Editor binary
+python -m SCons platform=windows target=editor module_mono_enabled=yes
+
+# 3. Generate Mono Glue (REQUIRED if you changed any C++ headers/APIs)
+.\bin\godot.windows.editor.x86_64.mono.exe --headless --generate-mono-glue modules/mono/glue
+
+# 4. Build the Release Template binary (This is what makes your EXE fast)
+python -m SCons platform=windows target=template_release module_mono_enabled=yes
+
+# applying custom icon to exe file
+d:\godot_view\rcedit\rcedit-x64.exe "d:\godot_view\RoomViewer\export\RoomViewer.exe" --set-icon "d:\godot_view\RoomViewer\icon.ico"; if ($LASTEXITCODE -eq 0) { "SUCCESS: Icon applied!" } else { "FAILED with code $LASTEXITCODE" }
+
+# clear icon cache to clear old icon cache and see new icon
+Stop-Process -Name explorer -Force; Start-Sleep 2; Start-Process explorer; Write-Host "Explorer restarted. Icon cache cleared."

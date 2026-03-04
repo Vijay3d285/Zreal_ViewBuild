@@ -1,0 +1,58 @@
+# Godot Room Viewer — Walkthrough
+
+## What Was Built
+
+A standalone Godot app ([RoomViewer.exe](file:///d:/godot_view/RoomViewer/export/RoomViewer.exe)) that:
+1. Accepts a `.glb` file path from the command line
+2. Loads the 3D model at runtime
+3. Lets the user walk around with FPS controls (WASD + mouse)
+
+## Project Structure
+
+```
+d:\godot_view\RoomViewer\
+├── project.godot         # Project config (Forward+, input map)
+├── Main.tscn             # Main scene (Node3D + light + sky + Player)
+├── Main.gd               # GLB loader via GLTFDocument
+├── Player.tscn           # FPS player (CharacterBody3D + capsule + camera)
+├── Player.gd             # WASD movement + mouse look
+├── export_presets.cfg     # Windows Desktop export preset
+└── export/
+    └── RoomViewer.exe     # Exported standalone executable
+```
+
+## Key Files
+
+| File | Purpose |
+|------|---------|
+| [Main.gd](file:///d:/godot_view/RoomViewer/Main.gd) | Reads `OS.get_cmdline_user_args()` and loads the GLB via `GLTFDocument`/`GLTFState` |
+| [Player.gd](file:///d:/godot_view/RoomViewer/Player.gd) | WASD movement, mouse look (±70° clamp), jump, ESC to release cursor |
+| [project.godot](file:///d:/godot_view/RoomViewer/project.godot) | Forward+ renderer, 1280×720 window, input actions for W/A/S/D/Space |
+
+## Verification Results
+
+| Step | Status | Details |
+|------|--------|---------|
+| **Import** | ✅ | `--import --headless` exited with code 0 |
+| **Export** | ✅ | Packed `Main.gdc`, `Player.gdc`, scenes → [export/RoomViewer.exe](file:///d:/godot_view/RoomViewer/export/RoomViewer.exe) |
+| **Runtime test** | ⏳ | Needs a `.glb` file to test: `RoomViewer.exe -- C:/path/to/model.glb` |
+
+## How to Use
+
+### Run in editor
+```powershell
+d:\godot_view\engine\bin\godot.windows.editor.x86_64.mono.exe --path d:\godot_view\RoomViewer
+```
+
+### Run exported exe with a GLB
+```powershell
+d:\godot_view\RoomViewer\export\RoomViewer.exe -- C:\path\to\room.glb
+```
+
+### Controls
+| Key | Action |
+|-----|--------|
+| **W/A/S/D** | Move forward/left/back/right |
+| **Mouse** | Look around |
+| **Space** | Jump |
+| **Escape** | Release/capture mouse cursor |

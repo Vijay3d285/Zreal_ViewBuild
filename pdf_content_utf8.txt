@@ -1,0 +1,146 @@
+﻿--- Page 1 ---
+Step 1: Install and set up Godot on Windows
+Problem statement:  We need a Godot 4 (or newer) environment on Windows to develop our walkthrough
+app. Godot is distributed as a portable executable (no installer). 
+Steps:
+- Download the official Godot 4.4 (standard) Windows build from the [Godot website]. Unzip it; Godot is self-
+contained so no installation is required .
+- Run the Godot executable. You should see the Project Manager .
+Goal:  Have Godot 4.4 running and ready to create a new project.
+Step 2: Create a new project and main scene
+Problem statement:  Initialize a new Godot project to host the room model and player controller . Godot
+supports glTF 2.0 models (binary .glb) natively .
+Steps:
+- In the Project Manager , click New Project . Choose a project path/name (e.g. ΓÇ£RoomViewerΓÇ¥). For Renderer ,
+pick Forward+  (Vulkan) for best 3D support.
+- Click Create & Edit . In the editor , create a new empty scene by adding a root Node3D . (This will be our
+main scene.)
+- Save the scene (e.g. Main.tscn ). In Project ΓåÆ Project Settings ΓåÆ Run , set this scene as the Main Scene .
+- Note: Godot has full support for glTF 2.0; binary  .glb is recommended. Importing  .glb files will
+include meshes, materials, and embedded textures .
+Goal:  A fresh Godot project with an empty 3D scene saved as the main scene, ready to load the room
+model.
+Step 3: Load the GLB file at runtime (custom script)
+Problem statement:  We want the game to accept a .glb filepath on launch and automatically load that
+model into the scene. We will use GDScript ΓÇô modifying the engine source is unnecessary, since Godot
+provides runtime glTF loading.
+Steps:
+- Attach a GDScript (e.g. Main.gd ) to the root Node3D. In _ready() , retrieve the command-line args.
+Godot ignores engine flags if you insert -- (double dash). For example, run RoomViewer.exe -- C:/
+path/model.glb . In the script, use  OS.get_cmdline_user_args()  to get arguments after  --.
+(This returns a PackedStringArray  of user args.)
+- Extract the file path from the arguments array (e.g. var path = OS.get_cmdline_user_args()[0] ).
+- Use GodotΓÇÖs GLTFDocument  and GLTFState  classes to load the model. Example GDScript:
+vardoc=GLTFDocument .new()
+varstate=GLTFState .new()
+varerr=doc.append_from_file (path,state)
+iferr==OK:1
+1
+2
+2
+3
+1
+
+--- Page 2 ---
+varmodel=doc.generate_scene (state)
+add_child (model)
+else:
+push_error ("Failed to load GLB: %s"%err)
+This creates a scene node from the glTF file and adds it as a child . Godot will automatically set the
+correct base path for textures in the GLB.
+Goal:  When the exported game is run with a .glb filename (e.g. -- room.glb ), the GDScript loads and
+instantiates that model in the scene at startup, without any engine modifications .
+Step 4: Add FPS (WASD + mouse) controls
+Problem statement:  Enable first-person navigation so the user can walk around inside the room. We'll
+implement WASD movement and mouse-look in the scene.
+Steps:
+-  Replace  or  child  the  root  with  a  CharacterBody3D  node  (Godot  4)  to  represent  the  player .  Add  a
+CollisionShape3D  (Capsule)  so  it  collides  with  walls/floor .  Attach  a  Camera3D  as  a  child  of  the
+CharacterBody3D, raised about 1.6 units.
+- In Project Settings ΓåÆ Input Map, add actions: ΓÇ£forwardΓÇ¥ (e.g. W), ΓÇ£backΓÇ¥ (S), ΓÇ£leftΓÇ¥ (A), ΓÇ£rightΓÇ¥ (D), and
+optionally ΓÇ£jumpΓÇ¥ (Space).
+- In the CharacterBody3DΓÇÖs script, implement movement in  _physics_process(delta) . For example
+(based on the Godot FPS pattern ):
+varvelocity :Vector3 =Vector3.ZERO
+constSPEED=5.0
+func_physics_process (delta):
+velocity .y+=ProjectSettings .get_setting ("physics/3d/default_gravity" )*
+delta
+varinput_dir =Input.get_vector ("left","right","forward" ,"back")
+vardir=(global_transform .basis*Vector3(input_dir .x,0,
+input_dir .y)).normalized ()
+velocity .x=dir.x*SPEED
+velocity .z=dir.z*SPEED
+velocity =move_and_slide (velocity ,Vector3.UP)
+The Input.get_vector("left","right","forward","back")  call will use our WASD actions for
+movement .
+- For mouse look, capture the cursor so it doesnΓÇÖt leave the window. In _ready() , set 
+Input.mouse_mode = Input.MOUSE_MODE_CAPTURED . In _input(event) , on 
+InputEventMouseMotion , rotate the character and camera:
+ifeventisInputEventMouseMotion :
+rotate_y (-event.relative .x*0.002)# horizontal look4
+43
+5
+5
+6
+2
+
+--- Page 3 ---
+$Camera3D .rotate_x (-event.relative .y*0.002)# vertical look
+# Clamp camera x-rotation to e.g. ┬▒70 degrees to avoid flipping.
+This code mirrors the example in the Godot 4 FPS tutorial .
+Goal:  The user can now move the character with WASD and look around with the mouse, enabling a true
+first-person walkthrough of the loaded scene.
+Step 5: Export and run the game executable
+Problem statement:  We need a standalone Windows build that incorporates all above logic and accepts
+the GLB file. Instead of rebuilding the engine with SCons, we use GodotΓÇÖs export.
+Steps:
+- In Godot editor , go to Project ΓåÆ Export . Install the Windows Desktop export template if prompted. Create
+a new preset (e.g. ΓÇ£Windows DesktopΓÇ¥). Set the executable name (e.g. RoomViewer.exe ) and any icon or
+settings you like. Save the preset.
+- To build, click Export Project  with the Windows preset. This creates the EXE. (Alternatively, use the CLI:
+godot --path path/to/project --export-release "Windows Desktop"  to export via command
+line .)
+- To run the app with a GLB: open a Windows console and execute:
+RoomViewer.exe -- C:/path/to/room.glb
+The -- ensures the argument goes to your game code. The application should open a window showing
+the model and allow movement.
+- Note: We did not modify GodotΓÇÖs source at all. Using the standard export mechanism (which uses SCons
+under the hood) is sufficient . The .NET (Mono/C#) version of Godot is only needed if you want to
+script in C#; here we used GDScript.
+Goal:  Produce a Windows executable that can be double-clicked or run from the command line with a
+.glb file argument. The result is a simple ΓÇ£gameΓÇ¥ where the user spawns inside the imported room and
+walks around, fulfilling the walkthrough navigation requirement. 
+Sources:  Implementation relies on GodotΓÇÖs built-in glTF loading (via GLTFDocument /GLTFState )  and
+its  input/movement  systems .  Commands  like  OS.get_cmdline_user_args()  and  GodotΓÇÖs
+export options are documented in the official docs .
+Download for Windows ΓÇô Godot Engine
+https://godotengine.org/download/windows/
+Importing 3D scenes ΓÇö Godot Engine (4.1) documentation in English
+https://docs.godotengine.org/en/4.1/tutorials/assets_pipeline/importing_scenes.html
+OS ΓÇö Godot Engine (stable) documentation in English
+https://docs.godotengine.org/en/stable/classes/class_os.html
+Runtime file loading and saving ΓÇö Godot Engine (stable) documentation in English
+https://docs.godotengine.org/en/stable/tutorials/io/runtime_file_loading_and_saving.html7 6
+8
+8
+4
+5 6
+3 8
+1
+2
+3
+4
+3
+
+--- Page 4 ---
+Basic FPS Character :: Godot 4 Recipes
+https://kidscancode.org/godot_recipes/4.x/3d/basic_fps/index.html
+Capturing the Mouse :: Godot 4 Recipes
+https://kidscancode.org/godot_recipes/4.x/input/mouse_capture/
+Command line tutorial ΓÇö Godot Engine (latest) documentation in English
+https://docs.godotengine.org/en/latest/tutorials/editor/command_line_tutorial.html5 7
+6
+8
+4
+

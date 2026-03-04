@@ -1,0 +1,32 @@
+# Asset Cache
+cloud_assets/*.glb
+RoomViewer/cloud_assets/*.glb
+json_files/*_local.json
+json_files/cloud_assets/*.glb
+glb_files/*.glb
+
+# Godot-specific ignores
+.godot/
+*.import
+export/
+*.translation
+
+# Mono/C# ignores
+.mono/
+bin/
+obj/
+*.sln
+*.csproj
+
+# Python ignores
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+venv/
+.venv/
+
+# OS-specific
+.DS_Store
+Thumbs.db
+desktop.ini
