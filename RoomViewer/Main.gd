@@ -127,6 +127,9 @@ func _show_controls_overlay() -> void:
 	var controls := [
 		["W A S D", "Move"],
 		["Mouse", "Look around"],
+		["Left Click", "Grab / Drop furniture"],
+		["Scroll", "Rotate grabbed"],
+		["Right Click", "Cancel grab"],
 		["Space", "Jump"],
 		["V", "Toggle Spectator/Fly Mode"],
 		["E / Q", "Fly Up / Down"],
@@ -226,6 +229,7 @@ func _load_from_json(json_path: String) -> void:
 
 	_hide_loading()
 	_show_controls_overlay()
+	_attach_asset_mover()
 	print("Scene ready!")
 
 
@@ -283,6 +287,30 @@ func _load_glb(path: String) -> void:
 	await get_tree().physics_frame
 	_position_player_in_model(model, aabb)
 	_show_controls_overlay()
+	_attach_asset_mover()
+
+
+# ============================================================
+# ASSET MOVER (furniture drag system)
+# ============================================================
+
+func _attach_asset_mover() -> void:
+	var player = get_node_or_null("Player")
+	if player == null:
+		push_warning("No Player node found, skipping AssetMover.")
+		return
+	
+	var mover_script = load("res://AssetMover.gd")
+	var mover := Node.new()
+	mover.set_script(mover_script)
+	mover.name = "AssetMover"
+	player.add_child(mover)
+	
+	# Connect dragging signal to player's is_dragging flag
+	mover.dragging_changed.connect(func(dragging):
+		player.is_dragging = dragging
+	)
+	print("AssetMover attached to Player.")
 
 
 # ============================================================

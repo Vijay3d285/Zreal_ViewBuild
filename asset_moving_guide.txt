@@ -1,0 +1,264 @@
+Existing RoomViewer project with JSON loading, FPP player, NavigationRegion3D. JSON format:
+{
+  "static": [{"name":"wall", "vertices":[[x,y,z]...], "faces":[[...]]}],
+  "movables": [{"name":"chair", "vertices":[...], "faces":[...], "position":[0,0,0], "
+}
+1. Create InputManager.cs:
+using Godot;
+public partial class InputManager : Node
+{
+private RigidBody3D grabbedObject;
+private Vector3 grabPoint;
+private Node3D movablesNode;
+public override void _Ready()
+    {
+        movablesNode = GetTree().Root.GetNodeOrNull<Node3D>("Movables");
+    }
+public override void _Input(InputEvent @event)
+    {
+if (@event is InputEventMouseButton mouse)
+        {
+var camera = GetTree().Root.GetNodeOrNull<Camera3D>("Player/Camera3D");
+if (camera == null) return;
+Complete Asset Moving + JSON Export
+Implementation
+Prerequisites
+Step 1: Add InputManager Autoload
+Problem statement: Global input handling for
+grab/save
+steps
+if (mouse.Pressed && mouse.ButtonIndex == MouseButton.Left)
+            {
+// Raycast grab
+var space = camera.GetWorld3d().DirectSpaceState;
+var from = camera.GlobalPosition;
+var to = from + -camera.GlobalTransform.Basis.Z * 50;
+var query = PhysicsRayQueryParameters3D.Create(from, to);
+var result = space.IntersectRay(query);
+if (result.ContainsKey("collider") && result["collider"] is RigidBody3D r
+                {
+                    grabbedObject = rb;
+                    grabPoint = (Vector3)result["position"] - rb.GlobalPosition;
+                    rb.Freeze = false;
+                    rb.LinearVelocity = Vector3.Zero;
+                }
+            }
+else if (!mouse.Pressed && mouse.ButtonIndex == MouseButton.Left && grabbedO
+            {
+                grabbedObject.LinearVelocity = Vector3.Zero;
+                grabbedObject = null;
+            }
+        }
+if (grabbedObject != null)
+        {
+var camera = GetTree().Root.GetNode<Camera3D>("Player/Camera3D");
+var targetPos = camera.GlobalPosition - camera.GlobalTransform.Basis.Z * 3;
+            grabbedObject.GlobalPosition = targetPos - grabPoint;
+        }
+// Save on Esc
+if (@event.IsActionPressed("ui_cancel"))
+        {
+            SaveModifiedScene();
+        }
+    }
+// Save implementation below...
+}
+2. Project → Project Settings → Autoload → Add "InputManager.cs" → Enable
+Goal: Global drag + save handling [1]
+Step 2: Update JSON Scene Builder
+Update LoadJSONAndBuildScene in GLBLoader.cs:
+private async Task LoadJSONAndBuildScene(string jsonPath)
+{
+// ... existing JSON parsing
+var staticNode = new Node3D { Name = "Static" };
+var movablesNode = new Node3D { Name = "Movables" };
+// Static meshes (no physics)
+foreach (var mData in (Godot.Collections.Array)data["static"])
+        staticNode.AddChild(CreateStaticMesh((Godot.Collections.Dictionary)mData));
+// Movables with RigidBody + metadata
+foreach (var mData in (Godot.Collections.Array)data["movables"])
+    {
+var movable = CreateMovable((Godot.Collections.Dictionary)mData);
+        movablesNode.AddChild(movable);
+    }
+    GetTree().Root.AddChild(staticNode);
+    GetTree().Root.AddChild(movablesNode);
+// Existing spawn + navmesh bake
+await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+var allScene = new Node3D();
+    allScene.AddChild(staticNode);
+    allScene.AddChild(movablesNode);
+    PositionPlayerInside(GetSceneBounds(allScene));
+}
+Goal: Physics-ready scene
+Problem statement: Create movables with physics
++ metadata
+steps
+[2]
+Step 3: Movable Object Factory
+Problem statement: RigidBody3D + collision +
+grab-ready
+Add to GLBLoader.cs:
+private RigidBody3D CreateMovable(Godot.Collections.Dictionary data)
+{
+var rb = new RigidBody3D();
+    rb.Name = (string)data["name"];
+    rb.Mass = (float)(double)data["mass"];
+    rb.Position = ParseVector3((Godot.Collections.Array)data["position"]);
+// Mesh
+var meshData = new Godot.Collections.Dictionary 
+    { 
+        ["vertices"] = data["vertices"], 
+        ["faces"] = data["faces"] 
+    };
+var meshInst = CreateMeshFromJSON(meshData);
+    meshInst.Name = "MeshInstance3D";
+    rb.AddChild(meshInst);
+// Collision (convex decomposition)
+var collision = new CollisionShape3D();
+    collision.Shape = meshInst.Mesh.CreateTrimeshShape();
+    rb.AddChild(collision);
+// Store original data for export
+    rb.SetMeta("orig_vertices", data["vertices"]);
+    rb.SetMeta("orig_faces", data["faces"]);
+    rb.SetMeta("orig_mass", rb.Mass);
+return rb;
+}
+private MeshInstance3D CreateStaticMesh(Godot.Collections.Dictionary data)
+{
+var meshInst = CreateMeshFromJSON(data);
+var staticBody = new StaticBody3D();
+    staticBody.Name = (string)data["name"];
+var collision = new CollisionShape3D();
+    collision.Shape = meshInst.Mesh.CreateTrimeshShape();
+    staticBody.AddChild(meshInst);
+    staticBody.AddChild(collision);
+return staticBody as MeshInstance3D; // Cast or adjust
+}
+Goal: Draggable physics objects
+steps
+[3]
+Add to InputManager.cs:
+private async void SaveModifiedScene()
+{
+if (movablesNode == null) return;
+var jsonDict = new Godot.Collections.Dictionary 
+    { 
+        ["static"] = new Godot.Collections.Array(), 
+        ["movables"] = new Godot.Collections.Array() 
+    };
+// Static (unchanged - could store on load)
+var staticNode = GetTree().Root.GetNodeOrNull<Node3D>("Static");
+if (staticNode != null)
+    {
+// Serialize static if stored, or load from original file
+// Simplified: assume static unchanged
+    }
+// Movables with new positions
+foreach (Node child in movablesNode.GetChildren())
+    {
+if (child is RigidBody3D rb)
+        {
+var data = new Godot.Collections.Dictionary
+            {
+                ["name"] = rb.Name,
+                ["position"] = new Godot.Collections.Array 
+                { rb.GlobalPosition.X, rb.GlobalPosition.Y, rb.GlobalPosition.Z },
+                ["rotation"] = new Godot.Collections.Array 
+                { rb.GlobalRotation.X, rb.GlobalRotation.Y, rb.GlobalRotation.Z },
+                ["mass"] = (float)(double)rb.GetMeta("orig_mass"),
+                ["vertices"] = rb.GetMeta("orig_vertices") as Godot.Collections.Array,
+                ["faces"] = rb.GetMeta("orig_faces") as Godot.Collections.Array
+            };
+            ((Godot.Collections.Array)jsonDict["movables"]).Add(data);
+        }
+    }
+string jsonString = Json.Stringify(jsonDict, "  ");
+await ShowSaveDialog(jsonString);
+}
+private async Task ShowSaveDialog(string content)
+{
+var dialog = new FileDialog
+Step 4: Complete Save Implementation
+Problem statement: Export moved scene as JSON
+steps
+    {
+        FileMode = FileDialog.FileModeEnum.SaveFile,
+        Access = FileDialog.AccessFlag.FileSystem,
+        Filters = ["*.json"],
+        FileName = "scene_modified.json"
+    };
+    GetTree().Root.AddChild(dialog);
+    dialog.FileSelected += (path) => SaveFile(path, content);
+    dialog.PopupCentered(new Vector2I(600, 400));
+await ToSignal(dialog, FileDialog.SignalName.FileSelected);
+    dialog.QueueFree();
+}
+private void SaveFile(string path, string content)
+{
+using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+file.StoreString(content);
+    GD.Print($"Saved modified scene: {path}");
+}
+Goal: Full JSON round-trip
+Add to GLBLoader.cs:
+private Vector3 ParseVector3(Godot.Collections.Array arr)
+{
+return new Vector3((float)(double)arr[^0], (float)(double)arr[^1], (float)(double)arr
+}
+private MeshInstance3D CreateMeshFromJSON(Godot.Collections.Dictionary data)
+{
+var vertices = ParseFloatArray((Godot.Collections.Array)data["vertices"]);
+var indices = ParseIntArray((Godot.Collections.Array)data["faces"]);
+var arrays = new Godot.Collections.Array[Mesh.ArrayType.Max];
+    arrays[(int)Mesh.ArrayType.Vertex] = new PackedVector3Array(vertices.ToArray());
+    arrays[(int)Mesh.ArrayType.Index] = new PackedInt32Array(indices.ToArray());
+var arrayMesh = new ArrayMesh();
+    arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+var meshInst = new MeshInstance3D { Mesh = arrayMesh };
+[4]
+Step 5: Helper Functions
+Problem statement: JSON array → Vector3/Mesh
+parsing
+steps
+return meshInst;
+}
+private Godot.Collections.Array<Vector3> ParseFloatArray(Godot.Collections.Array arr)
+{
+var result = new Godot.Collections.Array<Vector3>();
+for (int i = 0; i < arr.Count; i += 3)
+        result.Add(new Vector3((float)(double)arr[i], (float)(double)arr[i+1], (float)(do
+return result;
+}
+private Godot.Collections.Array<int> ParseIntArray(Godot.Collections.Array arr) { /* si
+Goal: Robust JSON → scene conversion
+Project Settings → Input Map:
+- ui_cancel = [Escape] (already exists)
+Optional:
+- move_object = [Left Mouse Button]
+Goal: Ready inputs
+1. RoomViewer.exe test.json
+2. WASD walk, mouse look
+3. Left-click drag assets
+4. Esc → Save As → modified.json
+5. Verify new JSON has updated positions
+6. Re-load modified.json → see changes persisted
+Export Windows Desktop preset → RoomViewer.exe complete.
+Notes: Tune Mass, collision shapes for stability. Add rotation drag (right-click). Dynamic navmesh
+rebake optional for performance.
+⁂
+1. https://tmptesting.godotforums.randommomentania.com/d/20948-how-do-you-ground-check-using-raycas
+ting
+2. https://www.youtube.com/watch?v=3FlBnWIjDEY
+3. https://docs.godotengine.org/en/latest/tutorials/navigation/navigation_introduction_3d.html
+[2]
+Step 6: Project Settings
+Problem statement: Input mapping
+steps
+[5]
+Step 7: Test & Export
+[6] [7]
+4. https://docs.godotengine.org/en/4.4/classes/class_json.html
+5. https://docs.godotengine.org/en/stable/tutorials/io/runtime_file_loading_and_saving.html
+6. https://docs.godotengine.org/en/latest/tutorials/export/exporting_projects.html
+7. https://docs.godotengine.org/en/4.4/classes/class_navigationserver3d.html

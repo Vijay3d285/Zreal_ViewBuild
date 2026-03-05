@@ -13,6 +13,7 @@ const MOUSE_SENSITIVITY := 0.002
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var is_spectator := false
+var is_dragging := false  # Set by AssetMover when grabbing furniture
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -40,8 +41,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Restore collisions (mask 1)
 			collision_mask = 1
 		
-	# ── Mouse look ──
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	# ── Mouse look (disabled while dragging furniture) ──
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not is_dragging:
 		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
 		camera.rotate_x(-event.relative.y * MOUSE_SENSITIVITY)
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-70), deg_to_rad(70))

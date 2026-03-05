@@ -372,9 +372,18 @@ func _load_layer_items(items: Dictionary, layer_altitude: float) -> void:
 			if error == OK:
 				var node = glTF.generate_scene(glTFState)
 				if node:
-					add_child(node)
+					# Wrap in StaticBody3D for raycast detection + moving
+					var body := StaticBody3D.new()
+					body.name = str(item.get("name", "asset_" + str(item_id)))
+					body.set_meta("movable", true)
+					body.set_meta("item_id", str(item_id))
+					# Collision layer 2 (bit 1) for movables, mask 0 (no self-collide)
+					body.collision_layer = 2
+					body.collision_mask = 0
+					body.add_child(node)
+					add_child(body)
 					
-					# Transform
+					# Transform — apply to the body wrapper
 					var px = float(item.get("x", 0)) * 0.01
 					var py = float(item.get("y", 0)) * 0.01 # This is Z in 3D
 					var pz = 0.0
@@ -395,7 +404,7 @@ func _load_layer_items(items: Dictionary, layer_altitude: float) -> void:
 						
 					pz += layer_altitude
 					
-					node.position = Vector3(px, pz, py)
+					body.position = Vector3(px, pz, py)
 					
 					var rot = 0.0
 					if item.has("rotation"):
@@ -403,7 +412,7 @@ func _load_layer_items(items: Dictionary, layer_altitude: float) -> void:
 					elif item.has("properties") and item["properties"].has("rotation"):
 						rot = float(item["properties"]["rotation"])
 						
-					node.rotation.y = -deg_to_rad(rot)
+					body.rotation.y = -deg_to_rad(rot)
 					
 					# Asset Size Creation Logic
 					var props = {}
@@ -468,7 +477,11 @@ func _load_layer_items(items: Dictionary, layer_altitude: float) -> void:
 								
 						final_scale = Vector3(scale_x, scale_y, scale_z)
 					
+					# Apply scale to the inner GLB node, not the body
 					node.scale = final_scale
+					
+					# Generate collision shape for the body
+					_add_collision_to_body(body, node)
 					
 					# Asset Material Override (Color and Scale/Repeat)
 					if item.has("materials") and typeof(item["materials"]) == TYPE_DICTIONARY:
@@ -594,6 +607,48 @@ func _get_all_meshes(node: Node) -> Array:
 	for child in node.get_children():
 		meshes.append_array(_get_all_meshes(child))
 	return meshes
+
+
+func _add_collision_to_body(body: StaticBody3D, glb_root: Node3D) -> void:
+	# Generate a convex collision shape from the first mesh found
+	var meshes = _get_all_meshes(glb_root)
+	if meshes.size() == 0:
+		# Fallback: box shape from AABB
+		var aabb = _get_hierarchy_aabb(glb_root)
+		var box = BoxShape3D.new()
+		box.size = aabb.size * glb_root.scale
+		var col = CollisionShape3D.new()
+		col.shape = box
+		col.position = (aabb.position + aabb.size / 2.0) * glb_root.scale
+		body.add_child(col)
+		return
+
+	# Use convex shape from the largest mesh
+	var best_mesh: MeshInstance3D = meshes[0]
+	var best_area := 0.0
+	for m in meshes:
+		var a = m.get_aabb().get_volume()
+		if a > best_area:
+			best_area = a
+			best_mesh = m
+
+	var shape = best_mesh.mesh.create_convex_shape(true, true)  # clean + simplify
+	if shape:
+		var col = CollisionShape3D.new()
+		col.shape = shape
+		# Transform the collision to match the mesh's local transform relative to body
+		var rel_transform = body.global_transform.affine_inverse() * best_mesh.global_transform
+		col.transform = rel_transform
+		body.add_child(col)
+	else:
+		# Fallback to AABB box
+		var aabb = _get_hierarchy_aabb(glb_root)
+		var box = BoxShape3D.new()
+		box.size = aabb.size * glb_root.scale
+		var col = CollisionShape3D.new()
+		col.shape = box
+		col.position = (aabb.position + aabb.size / 2.0) * glb_root.scale
+		body.add_child(col)
 
 
 func create_material(mat_data) -> StandardMaterial3D:
